@@ -1,0 +1,17 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- tachometer arc -->
+    <path android:strokeColor="#FF6A00" android:strokeWidth="6" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M33,70 A25,25 0 1,1 75,70" />
+    <!-- redline -->
+    <path android:strokeColor="#E53935" android:strokeWidth="6"
+        android:fillColor="#00000000"
+        android:pathData="M76.5,52 A25,25 0 0,1 75,70" />
+    <!-- needle -->
+    <path android:strokeColor="#FFFFFF" android:strokeWidth="4" android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M54,58 L70,42" />
+    <path android:fillColor="#FFFFFF" android:pathData="M54,58 m-4,0 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0" />
+</vector>

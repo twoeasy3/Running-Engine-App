@@ -1,0 +1,7 @@
+<resources>
+    <string name="app_name">Running Engine</string>
+    <string name="channel_run">Run in progress</string>
+    <string name="notif_title">Engine running</string>
+    <string name="notif_text">Tracking your pace. Tap to open.</string>
+    <string name="stop">Stop</string>
+</resources>
