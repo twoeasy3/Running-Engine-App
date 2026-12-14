@@ -26,8 +26,10 @@ data class AppSettings(
     val fatigueEnabled: Boolean = true,
     val driftPerHour: Double = 0.08,
     val surgeSensitivity: Double = 1.0,
-    val shiftEffort: Double = 0.55,
-    val shiftSpeed: Double = 1.0,
+    /** Seconds per gear at a steady pace. */
+    val gearSeconds: Double = 60.0,
+    /** How much speeding up quickens the shifts. */
+    val surgeShiftBoost: Double = 1.0,
     val nitroMode: NitroMode = NitroMode.BOTH,
     val nitroBurnSeconds: Double = 15.0,
     val nitroFillMinutes: Double = 3.0,
@@ -50,8 +52,8 @@ data class AppSettings(
     )
 
     fun engineConfig() = EngineConfig(
-        shiftEffort = shiftEffort,
-        accelRate = 2500.0 * shiftSpeed,
+        gearSeconds = gearSeconds,
+        surgeShiftGain = 30.0 * surgeShiftBoost,
     )
 
     fun nitroConfig() = NitroConfig(
@@ -90,8 +92,8 @@ class SettingsStore(context: Context) {
             fatigueEnabled = prefs.getBoolean("fatigue", d.fatigueEnabled),
             driftPerHour = dbl("drift", d.driftPerHour),
             surgeSensitivity = dbl("surgeSens", d.surgeSensitivity),
-            shiftEffort = dbl("shiftEffort", d.shiftEffort),
-            shiftSpeed = dbl("shiftSpeed", d.shiftSpeed),
+            gearSeconds = dbl("gearSeconds", d.gearSeconds),
+            surgeShiftBoost = dbl("surgeShiftBoost", d.surgeShiftBoost),
             nitroMode = runCatching { NitroMode.valueOf(prefs.getString("nitroMode", d.nitroMode.name)!!) }.getOrDefault(d.nitroMode),
             nitroBurnSeconds = dbl("nitroBurn", d.nitroBurnSeconds),
             nitroFillMinutes = dbl("nitroFill", d.nitroFillMinutes),
@@ -117,8 +119,8 @@ class SettingsStore(context: Context) {
             .putBoolean("fatigue", s.fatigueEnabled)
             .putFloat("drift", s.driftPerHour.toFloat())
             .putFloat("surgeSens", s.surgeSensitivity.toFloat())
-            .putFloat("shiftEffort", s.shiftEffort.toFloat())
-            .putFloat("shiftSpeed", s.shiftSpeed.toFloat())
+            .putFloat("gearSeconds", s.gearSeconds.toFloat())
+            .putFloat("surgeShiftBoost", s.surgeShiftBoost.toFloat())
             .putString("nitroMode", s.nitroMode.name)
             .putFloat("nitroBurn", s.nitroBurnSeconds.toFloat())
             .putFloat("nitroFill", s.nitroFillMinutes.toFloat())

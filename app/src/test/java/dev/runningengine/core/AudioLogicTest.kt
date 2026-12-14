@@ -66,6 +66,7 @@ class AudioLogicTest {
         val mixer = EngineMixer(sr, Synth.builtInBank(sr), EngineConfig())
         val buf = FloatArray(256)
         mixer.throttle = 1.0
+        mixer.surge = 0.3
         var peak = 0f
         var energy = 0.0
         repeat(sr * 20 / 256) {

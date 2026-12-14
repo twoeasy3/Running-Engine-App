@@ -125,13 +125,14 @@ fun SettingsScreen(controller: RunController, requestBluetooth: (() -> Unit) -> 
         }
 
         Section("Engine & gears") {
-            LabeledSlider("Shift point", "${(s.shiftEffort * 100).roundToInt()}% effort", s.shiftEffort.toFloat(), 0.3f..0.9f) { v ->
-                update { it.copy(shiftEffort = v.toDouble()) }
+            LabeledSlider("Upshift at steady pace every", "${s.gearSeconds.roundToInt()} s", s.gearSeconds.toFloat(), 15f..180f) { v ->
+                update { it.copy(gearSeconds = (v / 5f).roundToInt() * 5.0) }
             }
-            Hint("Above this effort the engine keeps climbing through gears, endlessly. Below it, it cruises.")
-            LabeledSlider("Shift speed", "x%.1f".format(s.shiftSpeed), s.shiftSpeed.toFloat(), 0.3f..3f) { v ->
-                update { it.copy(shiftSpeed = v.toDouble()) }
+            Hint("Gears never run out. Holding a pace climbs one gear about this often (a bit sooner when working harder).")
+            LabeledSlider("Surge shift boost", "x%.1f".format(s.surgeShiftBoost), s.surgeShiftBoost.toFloat(), 0f..3f) { v ->
+                update { it.copy(surgeShiftBoost = v.toDouble()) }
             }
+            Hint("Speeding up and nitro rip through gears quickly. Slowing down takes at most two downshifts; stopping resets to 1st.")
             SwitchRow("Backfires", "Exhaust pops after some upshifts.", s.backfires) { v -> update { it.copy(backfires = v) } }
         }
 

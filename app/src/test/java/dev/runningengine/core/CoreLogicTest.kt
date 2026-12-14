@@ -81,36 +81,62 @@ class CoreLogicTest {
         assertEquals(s.hrEffort!!, s.effort, 0.05)
     }
 
-    @Test
-    fun engineShiftsEndlesslyUnderSustainedEffort() {
-        val sim = EngineSim()
+    private fun countShifts(sim: EngineSim, seconds: Double, throttle: Double, surge: Double, nitro: Int = 0): Pair<Int, Int> {
         var ups = 0
+        var downs = 0
         var t = 0.0
-        while (t < 600.0) {
-            sim.step(0.01, 0.8) { if (it == ShiftEvent.UP) ups++ }
+        while (t < seconds) {
+            sim.step(0.01, throttle, surge, nitro) { if (it == ShiftEvent.UP) ups++ else downs++ }
             t += 0.01
         }
-        assertTrue("ups=$ups", ups in 40..200)
+        return ups to downs
+    }
+
+    @Test
+    fun steadyPaceUpshiftsAboutEveryMinute() {
+        val sim = EngineSim()
+        val (ups, downs) = countShifts(sim, 600.0, 0.6, 0.0)
+        assertTrue("ups=$ups", ups in 9..11)
+        assertEquals(0, downs)
         assertEquals(ups + 1, sim.gear)
     }
 
     @Test
-    fun engineCruisesWithoutShiftingAtEasyEffort() {
+    fun gearsAreEndless() {
         val sim = EngineSim()
-        var shifts = 0
-        repeat(30000) { sim.step(0.01, 0.45) { shifts++ } }
-        assertEquals(0, shifts)
-        assertTrue(sim.rpm > 2000 && sim.rpm < 5000)
+        val (ups, _) = countShifts(sim, 3600.0 * 2, 0.8, 0.0)
+        assertTrue("ups=$ups", ups > 150)
     }
 
     @Test
-    fun engineDownshiftsToFirstWhenStopping() {
+    fun surgeAndNitroShiftQuickly() {
+        val surge = countShifts(EngineSim(), 60.0, 0.8, 0.2).first
+        assertTrue("surge ups=$surge", surge in 6..20)
+        val nitro = countShifts(EngineSim(), 15.0, 0.6, 0.0, nitro = 1).first
+        assertTrue("nitro ups=$nitro", nitro in 3..5)
+    }
+
+    @Test
+    fun slowingDownTakesAtMostTwoDownshifts() {
         val sim = EngineSim()
-        repeat(6000) { sim.step(0.01, 0.9) }
-        assertTrue(sim.gear > 5)
-        repeat(6000) { sim.step(0.01, 0.0) }
+        countShifts(sim, 120.0, 0.9, 0.25)
+        val high = sim.gear
+        assertTrue(high > 10)
+        val (_, downs) = countShifts(sim, 60.0, 0.45, -0.15)
+        assertEquals(2, downs)
+        assertEquals(high - 2, sim.gear)
+        assertTrue(sim.rpm > 2000)
+    }
+
+    @Test
+    fun stoppingResetsToFirstWithOneDownshift() {
+        val sim = EngineSim()
+        countShifts(sim, 120.0, 0.9, 0.25)
+        assertTrue(sim.gear > 10)
+        val (_, downs) = countShifts(sim, 10.0, 0.0, -0.9)
+        assertEquals(1, downs)
         assertEquals(1, sim.gear)
-        assertEquals(900.0, sim.rpm, 50.0)
+        assertEquals(900.0, sim.rpm, 60.0)
     }
 
     @Test

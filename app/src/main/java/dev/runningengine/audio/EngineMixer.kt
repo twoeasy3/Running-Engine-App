@@ -20,6 +20,8 @@ class EngineMixer(val sampleRate: Int, bank: SoundBank, engineConfig: EngineConf
 
     /** Effort, ~0..1.4. */
     @Volatile var throttle: Double = 0.0
+    /** Speed vs. recent baseline (0.1 = 10% faster); speeds up shifting. */
+    @Volatile var surge: Double = 0.0
     /** 0 = off, 1 = nitro, 2 = shockwave. */
     @Volatile var nitroLevel: Int = 0
     /** Final output gain (user volume x ducking). Smoothed internally. */
@@ -139,7 +141,7 @@ class EngineMixer(val sampleRate: Int, bank: SoundBank, engineConfig: EngineConf
 
         // Engine simulation.
         shifts.clear()
-        sim.step(dt, throttle, nitro) { shifts.add(it) }
+        sim.step(dt, throttle, surge, nitro) { shifts.add(it) }
         for (s in shifts) {
             when (s) {
                 ShiftEvent.UP -> {

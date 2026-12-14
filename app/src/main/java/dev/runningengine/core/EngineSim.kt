@@ -1,21 +1,18 @@
 package dev.runningengine.core
 
 import kotlin.math.exp
-import kotlin.math.max
 
 data class EngineConfig(
     val idleRpm: Double = 900.0,
     val redlineRpm: Double = 7000.0,
-    /** Effort above which the engine keeps accelerating and shifting up (endlessly). */
-    val shiftEffort: Double = 0.55,
-    /** RPM per second gained per unit of effort above [shiftEffort]. Higher = quicker shifts. */
-    val accelRate: Double = 2500.0,
-    /** RPM after an upshift as a fraction of the RPM before it. */
+    /** Seconds per gear when holding a steady pace (at ~60% effort). */
+    val gearSeconds: Double = 60.0,
+    /** How strongly speeding up (surge) speeds up shifting. */
+    val surgeShiftGain: Double = 30.0,
+    /** RPM at the bottom of a gear as a fraction of the RPM it shifted at. */
     val upshiftDrop: Double = 0.70,
-    /** Below this fraction of redline (when not accelerating), shift down. */
-    val downshiftFraction: Double = 0.36,
-    /** How much each higher gear slows acceleration (gives a sense of building speed). */
-    val gearSlowdown: Double = 0.03,
+    /** Most downshifts in a row when slowing down (they never mirror the upshifts). */
+    val maxDownshifts: Int = 2,
 )
 
 enum class ShiftEvent { UP, DOWN }
@@ -23,9 +20,11 @@ enum class ShiftEvent { UP, DOWN }
 /**
  * A toy engine + gearbox with an endless number of gears.
  *
- * Throttle (= effort) sets a cruising RPM. When throttle is above the shift point, the engine
- * keeps climbing until it hits the redline, shifts up, drops RPM and climbs again — forever.
- * Easing off lets RPM fall back to cruise; dropping a lot (or stopping) shifts down.
+ * Each gear is a slow sweep of RPM from the bottom of the band to the shift point. At a steady
+ * pace a gear lasts about [EngineConfig.gearSeconds]; surging or nitro sweeps through gears
+ * quickly. Effort also sets the band itself, so working harder is immediately higher-pitched
+ * (like a driver who revs further before shifting). Slowing down takes at most a couple of
+ * downshifts; stopping resets to first gear.
  */
 class EngineSim(config: EngineConfig = EngineConfig()) {
     var config: EngineConfig = config
@@ -34,90 +33,109 @@ class EngineSim(config: EngineConfig = EngineConfig()) {
         private set
     var gear: Int = 1
         private set
-    /** 0..1, how hard the engine is "pulling"; useful for volume/tone. */
+    /** 0..1, how hard the engine is "pulling"; used for volume/tone. */
     var load: Double = 0.0
         private set
     /** Seconds remaining of the brief throttle cut during an upshift. */
     var shiftCut: Double = 0.0
         private set
+    /** Position within the current gear, 0 = just shifted, 1 = at the shift point. */
+    var progress: Double = 0.0
+        private set
 
     private var sinceShift = 10.0
     private var idleTime = 0.0
+    private var downshiftsInRow = 0
 
     fun reset() {
         rpm = config.idleRpm
         gear = 1
         load = 0.0
         shiftCut = 0.0
+        progress = 0.0
         sinceShift = 10.0
         idleTime = 0.0
+        downshiftsInRow = 0
     }
 
     /**
      * @param throttle effort, typically 0..1.4
-     * @param nitro 0 = off, 1 = nitro, 2 = shockwave/boosted nitro
+     * @param surge speed relative to recent baseline (0.1 = 10% faster), from the effort model
+     * @param nitro 0 = off, 1 = nitro, 2 = shockwave
      * @param onShift called for every gear change during this step
      */
-    fun step(dt: Double, throttle: Double, nitro: Int = 0, onShift: (ShiftEvent) -> Unit = {}) {
+    fun step(dt: Double, throttle: Double, surge: Double = 0.0, nitro: Int = 0, onShift: (ShiftEvent) -> Unit = {}) {
         if (dt <= 0.0) return
         val c = config
         sinceShift += dt
-        val nitroBoost = when (nitro) {
-            0 -> 0.0
-            1 -> 0.3
-            else -> 0.45
-        }
-        val t = (throttle + nitroBoost).coerceIn(0.0, 2.0)
-        val cruise = c.idleRpm + t.coerceIn(0.0, 1.0) * (0.85 * c.redlineRpm - c.idleRpm)
-        val excess = t - c.shiftEffort
-        val tau = 0.9
+        shiftCut = (shiftCut - dt).coerceAtLeast(0.0)
 
-        if (shiftCut > 0.0) {
-            shiftCut -= dt
-            rpm -= rpm * 0.15 * dt
-            load = 0.15
-            return
-        }
+        val t = (throttle + when (nitro) { 0 -> 0.0; 1 -> 0.25; else -> 0.4 }).coerceIn(0.0, 1.6)
+        val moving = t >= MOVE_THROTTLE
 
-        if (excess > 0.0) {
-            val gearFactor = max(0.4, 1.0 / (1.0 + c.gearSlowdown * (gear - 1)))
-            val nitroFactor = if (nitro > 0) 1.6 else 1.0
-            val climb = excess * c.accelRate * gearFactor * nitroFactor
-            val approach = (cruise - rpm) / tau
-            rpm += max(approach, climb) * dt
-            load = (0.6 + excess).coerceIn(0.0, 1.0)
-        } else {
-            val a = 1.0 - exp(-dt / tau)
-            val delta = (cruise - rpm) * a
-            rpm += delta
-            load = if (delta >= 0) (0.3 + t * 0.4).coerceIn(0.0, 1.0) else 0.1
-        }
-
-        // Stopped for a few seconds: drop straight back to first with one downshift,
-        // ready to "launch" again, instead of clattering down through every gear.
+        // Stopped for a few seconds: back to first with a single downshift, ready to launch.
         idleTime = if (t < 0.1) idleTime + dt else 0.0
-        if (idleTime > 2.5 && gear > 3) {
+        if (idleTime > 2.5 && gear > 1) {
             gear = 1
-            rpm = (c.idleRpm * 2.2).coerceAtMost(c.redlineRpm * 0.6)
+            progress = 0.0
+            downshiftsInRow = 0
             sinceShift = 0.0
             onShift(ShiftEvent.DOWN)
-            return
         }
 
-        if (rpm >= c.redlineRpm) {
+        // How fast we sweep through the gear (fraction of a gear per second).
+        val rate = if (!moving) {
+            -0.5
+        } else {
+            val steady = (t / 0.6).coerceIn(0.5, 2.0)
+            val surgeBoost = c.surgeShiftGain * (surge - 0.02).coerceAtLeast(0.0)
+            var r = (steady + surgeBoost) / c.gearSeconds.coerceAtLeast(5.0)
+            // Clearly slowing down: sweep back down the gear.
+            if (surge < -0.03) r += (surge + 0.03) * 3.0
+            when (nitro) {
+                1 -> r = r.coerceAtLeast(0.0) + 0.22
+                2 -> r = r.coerceAtLeast(0.0) + 0.32
+            }
+            r
+        }
+        if (shiftCut <= 0.0) progress += rate * dt
+
+        if (progress >= 1.0) {
             gear += 1
-            rpm = c.redlineRpm * c.upshiftDrop
+            progress = 0.0
             shiftCut = 0.12
             sinceShift = 0.0
+            downshiftsInRow = 0
             onShift(ShiftEvent.UP)
-        } else if (excess <= 0.0 && gear > 1 && sinceShift > 0.45 &&
-            rpm < c.downshiftFraction * c.redlineRpm
-        ) {
-            gear -= 1
-            rpm = (rpm / c.upshiftDrop).coerceAtMost(c.redlineRpm * 0.9)
-            sinceShift = 0.0
-            onShift(ShiftEvent.DOWN)
+        } else if (progress <= 0.0) {
+            progress = 0.0
+            if (moving && rate < 0 && gear > 1 && downshiftsInRow < c.maxDownshifts && sinceShift > 1.5) {
+                gear -= 1
+                progress = 0.6
+                downshiftsInRow++
+                sinceShift = 0.0
+                onShift(ShiftEvent.DOWN)
+            }
         }
+
+        // RPM band for this effort: harder = revs higher before shifting.
+        val top = c.redlineRpm * (0.6 + 0.4 * t.coerceIn(0.0, 1.0))
+        val bottom = top * c.upshiftDrop
+        val blend = (t / MOVE_THROTTLE).coerceIn(0.0, 1.0)
+        val target = c.idleRpm + blend * (bottom + progress * (top - bottom) - c.idleRpm)
+        val tau = if (shiftCut > 0.0) 0.06 else 0.35
+        rpm += (target - rpm) * (1.0 - exp(-dt / tau))
         rpm = rpm.coerceIn(c.idleRpm * 0.8, c.redlineRpm)
+
+        load = when {
+            shiftCut > 0.0 -> 0.15
+            rate < 0.0 -> 0.25
+            else -> (0.5 + 0.5 * t).coerceIn(0.0, 1.0)
+        }
+    }
+
+    companion object {
+        /** Below this throttle we're walking/standing: the engine idles instead of climbing. */
+        const val MOVE_THROTTLE = 0.25
     }
 }

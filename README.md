@@ -13,9 +13,11 @@ work, the higher it revs, and it shifts up through an **endless** gearbox. Surge
 - **Engine sound** from your own recordings: several RPM loops cross-faded and pitch-shifted in
   real time, plus shift, downshift, backfire and nitro one-shots. There is a built-in synthesized
   V8, so it works before you add your own sounds.
-- **Endless gears**: above the shift point the engine climbs to redline, shifts, drops RPM and
-  climbs again, forever (gear 47, gear 112...). Each gear pulls a little slower. Easing off makes it
-  cruise; stopping drops it back to 1st, ready to launch again.
+- **Endless gears**: each gear is a slow RPM sweep ending in an upshift, and they never run out
+  (gear 47, gear 112...). Holding a steady pace upshifts about **once a minute** (adjustable; a bit
+  sooner when working harder). Speeding up and nitro rip through gears in seconds. Slowing down
+  takes **at most two downshifts**, never unwinding the whole stack, and stopping resets to 1st
+  with one blip, ready to launch again.
 - **Nitro**: a tank that fills as you run. Fire it with the NOS button, automatically when you
   surge, or both. Firing a completely full tank gives a stronger **Shockwave**. Nitro sounds can
   come from the engine folder, from a shared nitro pack, or from the built-in synth.
@@ -99,7 +101,7 @@ Requirements: Android 8.0+ (API 26). Built with Kotlin and Jetpack Compose.
 | Path | What |
 | --- | --- |
 | `core/EffortModel.kt` | speed/HR → effort (pace curve, HR reserve, fatigue, reserve, surge) |
-| `core/EngineSim.kt` | throttle → RPM and the endless gearbox |
+| `core/EngineSim.kt` | effort + surge → RPM and the endless gearbox |
 | `core/Nitro.kt` | nitro tank, manual/auto activation, shockwave |
 | `audio/EngineMixer.kt` | real-time mixer: RPM-crossfaded loops, one-shots, nitro loop |
 | `audio/Synth.kt` | built-in procedural engine and effects |

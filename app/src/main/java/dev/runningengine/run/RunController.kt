@@ -284,6 +284,7 @@ class RunController private constructor(private val app: Context) {
         val m = player.mixer
         if (m != null) {
             m.throttle = e.effort
+            m.surge = e.surge
             m.nitroLevel = nitro.level
             m.volume = s.volume * duck
         }
